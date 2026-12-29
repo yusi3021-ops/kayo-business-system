@@ -18,11 +18,28 @@ async function connectDB() {
 
   mongoose.set('strictQuery', true);
 
-  await mongoose.connect(env.mongodbUri, {
-    maxPoolSize: 20,
-    serverSelectionTimeoutMS: 12000,
-    socketTimeoutMS: 45000,
-  });
+  const maxAttempts = 3;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await mongoose.connect(env.mongodbUri, {
+        maxPoolSize: 20,
+        serverSelectionTimeoutMS: 45000,
+        connectTimeoutMS: 30000,
+        socketTimeoutMS: 60000,
+        family: 4,
+      });
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[DB] Atlas connection attempt ${attempt}/${maxAttempts} failed (${err.message}). Retrying...`);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  }
+  if (lastErr) throw lastErr;
 
   const db = mongoose.connection.db;
   gridFsBucket = new mongoose.mongo.GridFSBucket(db, {
